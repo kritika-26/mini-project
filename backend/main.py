@@ -19,7 +19,14 @@ from fastapi.staticfiles import StaticFiles
 
 from backend import config
 from backend.schemas import models
-from backend.services import analysis, dataset_service, layout_service, orthotic_service, step_service
+from backend.services import (
+    analysis,
+    dataset_service,
+    layout_service,
+    orthotic_service,
+    step_service,
+    ml_service,
+)
 from backend.services.dataset_service import (
     DatasetFormatError,
     DatasetNotFoundError,
@@ -196,6 +203,24 @@ def orthotic_stl(dataset_id: str = DatasetId, top_percent: int = TopPercent,
     return Response(content=data, media_type="model/stl",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+@app.get("/api/ml/{dataset_id}")
+def ml_pressure_analysis(dataset_id: str = DatasetId):
+    """Exploratory ML pressure-pattern clustering."""
+
+    try:
+        return ml_service.analyse_recording(dataset_id)
+
+    except DatasetNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Recording '{dataset_id}' not found.",
+        )
+
+    except DatasetFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    except ml_service.ModelNotTrainedError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 # Serve the dashboard from the same server, so one command runs everything:
 # http://127.0.0.1:8000/   (registered last so the /api routes win)

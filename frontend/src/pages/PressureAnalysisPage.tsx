@@ -15,6 +15,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardHeader } from '../components/ui/Card';
 import { DataDisclaimerBanner } from '../components/ui/DataDisclaimerBanner';
+import type { MLAnalysisResponse } from '../types/research';
 
 export function PressureAnalysisPage() {
   const {
@@ -25,6 +26,12 @@ export function PressureAnalysisPage() {
     setSelectedDatasetId,
     selectedRecording,
   } = useDatasetContext();
+
+  const [mlAnalysis, setMlAnalysis] =
+  useState<MLAnalysisResponse | null>(null);
+
+const [mlLoading, setMlLoading] = useState(false);
+const [mlError, setMlError] = useState<string | null>(null);
 
   const [summary, setSummary] = useState<RecordingSummary | null>(null);
   const [frame, setFrame] = useState<FrameAnalysis | null>(null);
@@ -168,6 +175,45 @@ export function PressureAnalysisPage() {
     };
   }, [selectedRecording?.side, status]);
 
+  useEffect(() => {
+  if (status !== 'connected' || !selectedDatasetId) return;
+
+  let cancelled = false;
+
+  async function loadMLAnalysis() {
+    setMlLoading(true);
+    setMlError(null);
+    setMlAnalysis(null);
+
+    try {
+      const result =
+        await plantorixApi.getMLAnalysis(selectedDatasetId);
+
+      if (!cancelled) {
+        setMlAnalysis(result);
+      }
+    } catch (error) {
+      if (!cancelled) {
+        setMlError(
+          error instanceof Error
+            ? error.message
+            : 'Could not load ML analysis.'
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setMlLoading(false);
+      }
+    }
+  }
+
+  void loadMLAnalysis();
+
+  return () => {
+    cancelled = true;
+  };
+}, [selectedDatasetId, status]);
+
   // Calculate values for the selected frame.
   const sensorValues = frame?.values ?? [];
   const maximumValue = Math.max(1, ...sensorValues);
@@ -294,6 +340,239 @@ export function PressureAnalysisPage() {
         </Card>
 
       </div>
+
+
+{/* AI Pressure Pattern Analysis */}
+<Card>
+  <CardHeader
+    title="AI Pressure Pattern Analysis"
+    subtitle="Exploratory machine-learning analysis of the selected recording"
+    action={
+      <Badge variant={mlAnalysis ? 'teal' : 'neutral'}>
+        {mlLoading
+          ? 'Analysing...'
+          : mlAnalysis
+            ? 'ML Analysis Complete'
+            : 'Awaiting Analysis'}
+      </Badge>
+    }
+  />
+
+  <CardContent className="space-y-4">
+    {mlLoading && (
+      <p className="py-5 text-center text-sm text-slate-500">
+        Analysing pressure patterns using the trained K-Means model...
+      </p>
+    )}
+
+    {mlError && (
+      <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        ML Analysis Error: {mlError}
+      </p>
+    )}
+
+    {mlAnalysis && (
+      <>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Pattern Group</p>
+            <p className="mt-1 text-lg font-semibold text-navy-900">
+              {mlAnalysis.cluster_label}
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">ML Algorithm</p>
+            <p className="mt-1 text-lg font-semibold text-navy-900">
+              {mlAnalysis.model}
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Frames Analysed</p>
+            <p className="mt-1 text-lg font-semibold text-navy-900">
+              {mlAnalysis.frames_analysed}
+            </p>
+          </div>
+
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs text-slate-500">Features Extracted</p>
+            <p className="mt-1 text-lg font-semibold text-navy-900">
+              {mlAnalysis.feature_count}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-slate-200 p-3">
+            <p className="text-xs text-slate-500">
+              Recordings in Group
+            </p>
+            <p className="mt-1 text-xl font-semibold text-navy-900">
+              {mlAnalysis.cluster_size}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 p-3">
+            <p className="text-xs text-slate-500">
+              Training Recordings
+            </p>
+            <p className="mt-1 text-xl font-semibold text-navy-900">
+              {mlAnalysis.recordings_used}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 p-3">
+            <p className="text-xs text-slate-500">
+              Silhouette Score
+            </p>
+            <p className="mt-1 text-xl font-semibold text-navy-900">
+              {mlAnalysis.silhouette_score == null
+                ? 'N/A'
+                : mlAnalysis.silhouette_score.toFixed(3)}
+            </p>
+          </div>
+        </div>
+
+
+<div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-4">
+  <div>
+    <h3 className="text-sm font-semibold text-gray-900">
+      Cluster Distribution
+    </h3>
+    <p className="text-xs text-slate-500 mt-1">
+      Distribution of training recordings across pressure pattern groups
+    </p>
+  </div>
+
+  <div className="space-y-4">
+    {Object.entries(mlAnalysis.cluster_distribution)
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([cluster, count]) => {
+        const percentage =
+          mlAnalysis.recordings_used > 0
+            ? (count / mlAnalysis.recordings_used) * 100
+            : 0;
+
+        return (
+          <div key={cluster} className="space-y-1">
+            <div className="flex justify-between text-sm">
+              <span className="font-medium text-gray-800">
+                Pressure Pattern Group {Number(cluster) + 1}
+              </span>
+              <span className="text-slate-500">
+                {count} recordings ({percentage.toFixed(1)}%)
+              </span>
+            </div>
+
+            <div className="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-teal-500 transition-all duration-500"
+                style={{ width: `${percentage}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+  </div>
+</div>
+
+
+<div className="rounded-xl border border-slate-200 p-5 space-y-4">
+  <div>
+    <h3 className="text-base font-semibold text-gray-900">
+      How AI Analysis Works
+    </h3>
+    <p className="text-sm text-gray-600 mt-1">
+      Understanding the machine-learning process behind this result
+    </p>
+  </div>
+
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div className="rounded-lg bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-gray-900">
+        1. Data Processing
+      </p>
+      <p className="text-sm text-gray-600 mt-2">
+        Pressure readings from 32 sensor channels are normalised to represent
+        each sensor's relative contribution to total pressure.
+      </p>
+    </div>
+
+    <div className="rounded-lg bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-gray-900">
+        2. Feature Extraction
+      </p>
+      <p className="text-sm text-gray-600 mt-2">
+        Three statistical features are extracted from every sensor:
+        median, 90th percentile and standard deviation, producing 96 features.
+      </p>
+    </div>
+
+    <div className="rounded-lg bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-gray-900">
+        3. K-Means Clustering
+      </p>
+      <p className="text-sm text-gray-600 mt-2">
+        The trained unsupervised learning model groups recordings with
+        similar pressure-distribution features into three clusters.
+      </p>
+    </div>
+
+    <div className="rounded-lg bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-gray-900">
+        4. Model Evaluation
+      </p>
+      <p className="text-sm text-gray-600 mt-2">
+        The Silhouette Score evaluates how well-separated the clusters are.
+        It ranges from -1 to +1; higher values generally indicate better
+        cluster separation.
+      </p>
+    </div>
+  </div>
+
+  <div className="rounded-lg bg-teal-50 border border-teal-100 p-4">
+    <p className="text-sm font-semibold text-teal-900">
+      Current Model Performance
+    </p>
+    <p className="text-sm text-teal-800 mt-1">
+      {mlAnalysis.model} · Silhouette Score:{" "}
+      {mlAnalysis.silhouette_score !== null
+        ? mlAnalysis.silhouette_score.toFixed(3)
+        : "N/A"}
+    </p>
+    <p className="text-xs text-teal-700 mt-2">
+      This score measures cluster separation, not clinical accuracy or
+      diagnostic performance.
+    </p>
+  </div>
+</div>
+
+
+
+
+        <div className="rounded-lg border border-teal-100 bg-teal-50 p-4">
+          <p className="text-sm font-semibold text-navy-900">
+            Pattern Interpretation
+          </p>
+          <p className="mt-1 text-sm text-slate-700">
+            {mlAnalysis.interpretation}
+          </p>
+        </div>
+
+        <p className="text-xs text-slate-500">
+          Foot: {mlAnalysis.side_label} | Model version:{' '}
+          {mlAnalysis.model_version}
+        </p>
+
+        <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+          {mlAnalysis.disclaimer}
+        </p>
+      </>
+    )}
+  </CardContent>
+</Card>
+
 
       {summaryError && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">

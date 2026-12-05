@@ -3,6 +3,7 @@ import type {
   FrameAnalysis,
   HealthResponse,
   LayoutResponse,
+  MLAnalysisResponse,
   OrthoticDesignResponse,
   RecordingSummary,
   StepAnalysisResponse,
@@ -84,6 +85,11 @@ export const plantorixApi = {
     return fetchJson<DatasetListResponse>(`/api/datasets${qs ? `?${qs}` : ''}`);
   },
 
+  getMLAnalysis: (datasetId: string) =>
+    fetchJson<MLAnalysisResponse>(
+      `/api/ml/${encodeURIComponent(datasetId)}`
+    ),
+
   getSummary: (datasetId: string) =>
     fetchJson<RecordingSummary>(`/api/datasets/${encodeURIComponent(datasetId)}/summary`),
 
@@ -159,10 +165,17 @@ export const plantorixApi = {
 
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
+
     anchor.href = objectUrl;
     anchor.download = filename;
+
+    document.body.appendChild(anchor);
     anchor.click();
-    URL.revokeObjectURL(objectUrl);
+    anchor.remove();
+
+    window.setTimeout(() => {
+      URL.revokeObjectURL(objectUrl);
+    }, 1000);
 
     return { filename, byteLength: blob.size };
   },

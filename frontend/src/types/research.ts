@@ -208,6 +208,30 @@ export interface StepAnalysisResponse {
   method: string;
 }
 
+
+
+export interface MLAnalysisResponse {
+  dataset_id: string;
+  participant: string;
+  take: string;
+  side: 'L' | 'R';
+  side_label: string;
+  cluster_id: number;
+  cluster_label: string;
+  cluster_size: number;
+  cluster_distribution: Record<string, number>;
+  recordings_used: number;
+  silhouette_score: number | null;
+  distance_to_cluster_center: number;
+  model: string;
+  model_version: string;
+  feature_count: number;
+  frames_analysed: number;
+  interpretation: string;
+  disclaimer: string;
+}
+
+
 /** Local CSV parsed capture for offline browser-only inspection */
 export interface LocalParsedRecording {
   filename: string;
